@@ -176,12 +176,19 @@ sub run {
       sort keys %{$test_data->{coverage_targets}};
     if (@realign) {
         record_info('debuginfo match', "Installing the builds the debuginfo matches:\n@realign");
+        # The debug repo can be a snapshot ahead of the main repo, which then
+        # does not have the build the debuginfo matches. The snapshot under
+        # test has it. Add it only for this transaction, as mixed snapshot
+        # repos break other installs (see the repo reset above).
+        my $snapshot = is_tumbleweed && get_var('MIRROR_HTTP');
+        zypper_call("ar -f -p 1 $snapshot snapshot") if $snapshot;
         my $batch = 0;
         for my $chunk (chunk(\@realign, 20)) {
             $batch++;
             # Log the transaction: --oldpackage may downgrade dependencies too.
-            zypper_call('in --oldpackage --allow-downgrade ' . join(' ', @$chunk), timeout => 1800, log => "zypper_realign_$batch.log");
+            zypper_call('--gpg-auto-import-keys in --oldpackage --allow-downgrade ' . join(' ', @$chunk), timeout => 1800, log => "zypper_realign_$batch.log");
         }
+        zypper_call('rr snapshot') if $snapshot;
     }
 
     # devel:tools is only needed for coverage-tools. Remove it so
